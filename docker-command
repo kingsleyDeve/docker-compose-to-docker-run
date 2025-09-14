@@ -1,0 +1,18 @@
+docker network create front-tier
+
+docker network create back-tier
+
+docker volume create db-data
+
+docker build ./vote/ --target dev --network front-tier --network back-tier -t vote
+
+docker build ./result --network front-tier --network back-tier -t result
+
+docker build ./worker --network back-tier -t worker
+
+docker run  -v ./healthchecks:/healthchecks --health-cmd="/healthchecks/redis.sh" --health-interval 5s --network back-tier --name redis -d redis:alpine 
+
+docker run -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=postgres -v ./healthchecks:/healthchecks -v db-data:/var/lib/postgresql/data --health-cmd="/healthchecks/redis.sh" --health-i
+nterval 5s --network back-tier --name db -d postgres:15-alpine
+
+docker run --name vote -v ./vote:/usr/local/app --health-cmd "curl -f http://localhost" --health-interval 15s --health-timeout 5s --health-retries 3 --health-start-period 10s -p 8080:80 --link redis --network front-tier --network back-tier -d vote
